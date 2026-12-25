@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>For You — Particle Bouquet</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020102}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;z-index:2;left:0;right:0;bottom:14px;display:flex;justify-content:center;align-items:center;gap:10px;font:12px system-ui;color:#f8dce9}
+button,.control{border:1px solid #d88aa955;background:#140b12d9;color:#ffeaf3;border-radius:22px;padding:9px 13px;backdrop-filter:blur(8px)}
+input{width:85px;accent-color:#ff5b9d;vertical-align:middle}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+ <button id="replay">↻ Replay</button>
+ <label class="control">Particles <input id="count" type="range" min="1800" max="7000" step="200" value="4800"> <span id="num">4800</span></label>
+</div>
+<script>
+(()=>{
+const c=document.querySelector('#c'),g=c.getContext('2d');
+const slider=document.querySelector('#count'),num=document.querySelector('#num');
+const TAU=Math.PI*2, glyphs='·:*+✦01abcdef';
+let W,H,D=1,pts=[],leaves=[],petals=[],codeY=0,start=performance.now(),last=0;
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ease=t=>1-Math.pow(1-t,3);
+function resize(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*D;c.height=H*D;g.setTransform(D,0,0,D,0,0);make();}
+function add(x,y,z,color,phase=0,size=1,char=false){pts.push({x,y,z,color,phase,size, char:char?glyphs[Math.floor(Math.random()*glyphs.length)]:null, sx:rand(0,W),sy:rand(0,H),seed:Math.random()*TAU,delay:rand(0,.5)});}
+function rose(cx,cy,rx,ry,n,phase,depth=0){
+ // Parametric overlapping petal layers: each lobe curls up at its rim.
+ for(let i=0;i<n;i++){
+  const a=Math.random()*TAU, u=Math.sqrt(Math.random());
+  const lobes=5, edge=.76+.22*Math.cos(lobes*a+depth)+.055*Math.sin(10*a);
+  const r=u*edge, curl=Math.pow(u,2)*.18;
+  const x=Math.cos(a)*rx*r;
+  const y=Math.sin(a)*ry*r;
+  const z=depth+curl+Math.sin(a*5+depth)*.025;
+  const shade=.65+.35*(1-u)+.12*Math.sin(a*5);
+  const colors=['#ff2d83','#f94b98','#ff70ad','#ff91c2','#ffc0dc'];
+  const col=colors[Math.floor(clamp((shade-.55)*4,0,4))];
+  add(cx+x,cy+y,z,col,phase,rand(.65,1.35),true);
+ }
+ // Spiral core
+ for(let i=0;i<Math.floor(n*.12);i++){
+  const t=i/Math.floor(n*.12)*TAU*3.5,r=.015+.13*i/Math.floor(n*.12);
+  add(cx+Math.cos(t)*rx*r,cy+Math.sin(t)*ry*r,.25,'#ff9ac7',phase,rand(.8,1.5),true);
+ }
+}
+function line(x1,y1,x2,y2,n,color,phase=3,width=2){
+ for(let i=0;i<n;i++){let t=Math.random();add(x1+(x2-x1)*t+rand(-width,width),y1+(y2-y1)*t+rand(-width,width),rand(-.1,.1),color,phase,rand(.65,1.2),true);}
+}
+function leaf(cx,cy,len,ang,n){
+ for(let i=0;i<n;i++){
+  const t=Math.random(),side=rand(-1,1),w=Math.sin(Math.PI*t)*len*.22;
+  const px=t*len,py=side*w;
+  const x=cx+px*Math.cos(ang)-py*Math.sin(ang),y=cy+px*Math.sin(ang)+py*Math.cos(ang);
+  add(x,y,rand(-.1,.15),Math.random()>.5?'#164b3b':'#28785a',3,rand(.7,1.35),true);
+  if(Math.random()<.12)add(x,y,rand(.1,.2),'#77a88b',3,.8,true);
+ }
+}
+function make(){
+ pts=[];leaves=[];petals=[];
+ const total=+slider.value,cx=W*.5,top=H*.245;
+ const scale=Math.min(W/390,H/844),R=Math.min(W*.205,H*.105);
+ // One dominant rose and five partially tucked blooms.
+ rose(cx,top,R,R*.57,Math.floor(total*.32),1,.2);
+ rose(cx-R*1.18,top-R*.45,R*.43,R*.36,Math.floor(total*.075),2,.08);
+ rose(cx+R*1.12,top-R*.25,R*.40,R*.34,Math.floor(total*.07),2,.08);
+ rose(cx-R*.72,top+R*.78,R*.39,R*.32,Math.floor(total*.065),4,.1);
+ rose(cx+R*.72,top+R*.82,R*.40,R*.33,Math.floor(total*.065),4,.1);
+ rose(cx,top+R*1.03,R*.36,R*.30,Math.floor(total*.06),5,.08);
+ const knot=H*.69;
+ // Dense, fanning bouquet stems
+ for(let k=0;k<13;k++){
+  const x1=cx+rand(-R*.7,R*.7),x2=cx+rand(-R*1.6,R*1.6);
+  line(x1,top+R*.75,x2,knot+rand(-8,8),Math.floor(total*.009),'#b8b5b1',3);
+ }
+ // Foliage distributed around the bouquet
+ for(let i=0;i<17;i++){
+  const side=i%2?1:-1,t=i/17;
+  leaf(cx+side*R*.18,top+R*(.85+t*1.1),R*rand(.55,1.05),side*(rand(.35,1.05)),Math.floor(total*.006));
+ }
+ // Bow: bright silver loops and two hanging tails
+ for(let i=0;i<total*.035;i++){
+  const side=i%2?1:-1,a=Math.random()*TAU;
+  add(cx+side*R*.42+Math.cos(a)*R*.43,knot+Math.sin(a)*R*.19,0,'#e9e6e8',6,rand(.8,1.6),true);
+ }
+ line(cx-R*.12,knot,cx-R*.58,H*.88,total*.012,'#c8c5c8',6,2.5);
+ line(cx+R*.12,knot,cx+R*.58,H*.88,total*.012,'#c8c5c8',6,2.5);
+ // Fill ribbon knot
+ for(let i=0;i<total*.012;i++)add(cx+rand(-R*.17,R*.17),knot+rand(-R*.12,R*.12),.1,'#fff0f5',6,1.2,true);
+ // Keep exact slider count with atmospheric sparkle around the flower.
+ while(pts.length<total){
+  const a=Math.random()*TAU,r=rand(R*1.25,R*1.65);
+  add(cx+Math.cos(a)*r,top+Math.sin(a)*r*.8,0,'#e7dce5',1,rand(.55,1),true);
+ }
+ pts.length=total;
+ petals=Array.from({length:32},()=>({x:rand(0,W),y:rand(0,H),r:rand(2,6),a:rand(0,TAU),vy:rand(8,25),vx:rand(-8,8),s:rand(-.7,.7),op:rand(.2,.7)}));
+}
+function backdrop(dt){
+ g.fillStyle='#020102';g.fillRect(0,0,W,H);
+ // faint scrolling code, like the reel's source-code backdrop
+ codeY=(codeY+dt*20)%19;
+ g.save();g.globalAlpha=.18;g.font='10px ui-monospace,monospace';g.fillStyle='#a9a1a8';
+ const lines=['# Perspective Camera','CAM_Z = 980.0','FOCAL = 1085.0','CX = WIDTH * 0.5','CY = TOP_H * 0.500','rose.petal(layer=5)','particle.glow(color="#FF5DA2")','for stem in bouquet:','    stem.grow()','render_particles(60_fps)'];
+ for(let i=0;i<lines.length;i++)g.fillText(lines[i],12,H*.73+i*17+codeY);
+ g.restore();
+}
+function floating(dt,now){
+ for(const p of petals){
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.s*dt;
+  if(p.y>H+15){p.y=-15;p.x=rand(0,W)}
+  g.save();g.translate(p.x,p.y);g.rotate(p.a);g.globalAlpha=p.op*(.55+.45*Math.sin(now*.002+p.x));
+  g.fillStyle='#ff4e98';g.shadowColor='#ff4e98';g.shadowBlur=12;
+  g.beginPath();g.ellipse(0,0,p.r*.55,p.r,0,0,TAU);g.fill();g.restore();
+ }
+}
+function draw(now){
+ const dt=Math.min((now-last)/1000||0,.04);last=now;
+ const t=((now-start)/1000)%15;
+ backdrop(dt);floating(dt,now);
+ const scatter=t>14?1-ease(clamp(t-14,0,1)):0;
+ const sorted=pts.slice().sort((a,b)=>a.z-b.z);
+ for(const p of sorted){
+  const q=ease(clamp((t-1-p.delay)/2.5,0,1));
+  const phaseWait=p.phase>t?Math.max(.06,1-(p.phase-t)*.45):1;
+  const breathe=1+Math.sin(now*.001+p.seed)*.008;
+  const tx=W/2+(p.x-W/2)*breathe,ty=p.y+Math.sin(now*.0008+p.seed)*1.1;
+  let x=p.sx+(tx-p.sx)*q,y=p.sy+(ty-p.sy)*q;
+  if(t>14){x=tx+(p.sx-tx)*scatter;y=ty+(p.sy-ty)*scatter;}
+  const alpha=(.22+.78*q)*phaseWait*(1-scatter*.85)*(.72+.28*Math.sin(now*.004+p.seed));
+  g.globalAlpha=alpha;g.fillStyle=p.color;g.shadowColor=p.color;g.shadowBlur=p.color==='#e9e6e8'?5:9;
+  const size=p.size*(.85+q*.35);
+  if(p.char){g.font=`${Math.max(5,size*7)}px monospace`;g.fillText(p.char,x,y);}
+  else{g.beginPath();g.arc(x,y,size,0,TAU);g.fill();}
+ }
+ g.globalAlpha=1;g.shadowBlur=0;
+ // White hanging tag with angled string
+ const tag=ease(clamp((t-8)/.8,0,1))*(1-scatter);
+ if(tag>.01){
+  g.save();g.globalAlpha=tag;g.strokeStyle='#ddd6dc';g.lineWidth=1;
+  g.beginPath();g.moveTo(W*.59,H*.70);g.lineTo(W*.65,H*.75);g.stroke();
+  g.translate(W*.72,H*.765);g.rotate(.28);
+  g.fillStyle='#100b10';g.strokeStyle='#e5dce3';g.lineWidth=1.2;
+  g.beginPath();g.roundRect(-48,-20,96,40,5);g.fill();g.stroke();
+  g.beginPath();g.arc(-38,0,2.5,0,TAU);g.stroke();
+  g.fillStyle='#fff0f6';g.font='10px Georgia';g.textAlign='center';g.fillText('F O R   Y O U',7,3);
+  g.restore();
+ }
+ const a=ease(clamp((t-10)/.8,0,1))*(1-scatter);
+ const b=ease(clamp((t-12)/.7,0,1))*(1-scatter);
+ g.textAlign='center';g.fillStyle='#fff0f6';g.shadowColor='#ff5b9d';g.shadowBlur=18;
+ g.globalAlpha=a;g.font=`${Math.min(24,W*.058)}px Georgia`;g.fillText('Real flowers die. These don’t.',W/2,H*.925);
+ g.globalAlpha=b;g.font=`${Math.min(21,W*.05)}px Georgia`;g.fillText('Yours, forever. ♥',W/2,H*.96);
+ g.globalAlpha=.55;g.shadowBlur=0;g.textAlign='left';g.font='11px monospace';g.fillStyle='#d9cbd4';g.fillText('@abhishekkansall',12,H-18);
+ g.globalAlpha=1;
+ requestAnimationFrame(draw);
+}
+slider.addEventListener('input',()=>{num.textContent=slider.value;make()});
+document.querySelector('#replay').onclick=()=>{start=performance.now();make()};
+addEventListener('resize',resize,{passive:true});
+resize();requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
